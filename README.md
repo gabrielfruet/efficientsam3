@@ -196,6 +196,7 @@ For dataset setup and download scripts (`data/download_*.sh`) covering COCO, DAV
 - [x] **Release Stage 3 Fine-Tuned Model Weights**: End-to-end fine-tuned models on SAM3 dataset with full PCS capabilities
 - [x] **ONNX/TensorRT Export**: Export models to ONNX for cross-platform deployment (TensorRT engine build supported) — contributed via [PR #49](https://github.com/SimonZeng7108/efficientsam3/pull/49) by [@tuan2k33](https://github.com/tuan2k33). CoreML export still pending.
 - [ ] **Web Demo**: Interactive web demonstration for real-time concept segmentation and tracking
+  - Started: click-to-segment in the browser (points and boxes, no text prompts yet), see [web/README.md](web/README.md)
 
 ---
 
