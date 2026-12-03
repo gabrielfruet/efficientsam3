@@ -11,7 +11,7 @@ export default defineConfig({
     { name: "webgpu", grep: /@webgpu/, use: { channel: "chrome", headless: false, launchOptions: { args: ["--enable-unsafe-webgpu"] } } },
   ],
   webServer: {
-    command: "../../.venv/bin/python serve.py 8123",
+    command: "python3 serve.py 8123",
     url: "http://localhost:8123/model.js",
     reuseExistingServer: true,
   },
