@@ -3,3 +3,5 @@ test/fixtures/
 node_modules/
 test-results/
 playwright-report/
+# The repo root ignores *.jpg; the demo and its tests need these.
+!samples/*.jpg
