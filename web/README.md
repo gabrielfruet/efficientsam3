@@ -18,7 +18,7 @@ python web/serve.py
 
 and open http://localhost:8000. Plain `python -m http.server` works too, but `serve.py` adds the two headers that let WASM use threads, so the WASM fallback is a lot faster with it.
 
-Click to include. To exclude, switch to Exclude, or shift-click or right-click. Drag for a box. The best of 3 candidate masks shows first and "Next mask" cycles through the others.
+Click to include, shift-click or right-click to exclude, drag for a box. The best of 3 candidate masks shows first and "Next mask" cycles through the others.
 
 ## Quality
 
