@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EfficientSAM3 in the browser: click to segment</title>
+  <style>
+    :root { --blue: #3b82f6; --muted: #9ca3af; --text-2: #4b5563; --line: #e5e7eb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.4 ui-sans-serif, system-ui, sans-serif; color: #111; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid #6b7280; }
+    h1 { font-size: 1.25rem; margin: 0; }
+    #status { color: var(--text-2); font-weight: 500; font-size: .9rem; text-align: right; }
+    main { display: flex; gap: 2.5rem; padding: 1rem 1.25rem; align-items: flex-start; }
+    aside { width: 272px; flex: none; padding: 1.25rem 1rem 1rem; border-radius: 12px; box-shadow: 0 1px 3px #0002, 0 4px 12px #0001; }
+    aside > p { font-size: 1.125rem; font-weight: 600; margin: 0 0 .5rem; }
+    section { border: 1px solid var(--line); border-radius: 12px; padding: .5rem 1rem .75rem; margin-top: .5rem; }
+    section > p { margin: 0 0 .5rem; }
+    .row { display: flex; flex-wrap: wrap; gap: .5rem; }
+    button { font: inherit; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: #111; cursor: pointer; box-shadow: 0 1px 2px #0001; }
+    button:disabled { color: var(--muted); cursor: default; }
+    .legend { display: grid; grid-template-columns: auto 1fr; gap: .4rem .75rem; align-items: center; font-size: .9rem; color: var(--text-2); }
+    kbd { justify-self: start; font: .8rem ui-monospace, monospace; color: #111; padding: .1rem .4rem; border: 1px solid #d1d5db; border-bottom-width: 2px; border-radius: 6px; background: #f9fafb; }
+    #mask-info { color: var(--muted); font-size: .85rem; margin: .5rem 0 0; }
+    #samples { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+    #samples button { padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; box-shadow: none; }
+    #samples button.active { border-color: var(--blue); background: none; }
+    #samples img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+    .work { flex: 1; min-width: 0; }
+    #stage { display: grid; place-items: center; border: 2px dashed transparent; border-radius: 8px; }
+    #stage.empty { min-height: 300px; border-color: var(--muted); }
+    #stage.over { border-color: var(--blue); }
+    #hint { text-align: center; color: var(--muted); font-size: .9rem; }
+    #hint button { margin-top: .25rem; }
+    #stage:not(.empty) #hint, #stage.empty #view { display: none; }
+    #view { width: auto; height: auto; max-width: 100%; max-height: 80vh; cursor: crosshair; touch-action: none; border-radius: 8px; }
+    body[data-state="encoding"] #view { cursor: progress; }
+    footer { color: var(--text-2); font-size: .85rem; margin-top: 1rem; }
+    @media (max-width: 720px) { main { flex-direction: column; } aside { width: 100%; } .work { order: -1; } }
+  </style>
+</head>
+<body data-state="loading" data-decoding="false">
+  <header>
+    <h1>EfficientSAM3 in the browser</h1>
+    <div id="status">Loading model…</div>
+  </header>
+  <main>
+    <aside>
+      <p>Tools</p>
+      <section>
+        <p>How to</p>
+        <div class="legend">
+          <kbd>click</kbd><span>add</span>
+          <kbd>right-click</kbd><span>remove</span>
+          <kbd>drag</kbd><span>box</span>
+        </div>
+      </section>
+      <section>
+        <p>Mask</p>
+        <div class="row">
+          <button id="next" disabled>Next mask</button>
+          <button id="download" disabled>Download PNG</button>
+        </div>
+        <p id="mask-info"></p>
+      </section>
+      <section>
+        <p>Image</p>
+        <div class="row">
+          <button class="upload">Upload a file</button>
+          <button id="clear" disabled>Clear All</button>
+        </div>
+      </section>
+      <section>
+        <p>Samples</p>
+        <div id="samples"></div>
+      </section>
+    </aside>
+    <div class="work">
+      <div id="stage" class="empty">
+        <div id="hint">Drag and drop your image here<br>or<br><button class="upload">Upload a file</button></div>
+        <canvas id="view"></canvas>
+        <input id="file" type="file" accept="image/*" hidden>
+      </div>
+      <footer>
+        Runs EfficientSAM3 TV-M with SAM3's click head, fully in your browser: no server, no upload.
+        It matches SAM3 on large objects but is weaker on small ones (click IoU 0.56 vs 0.87 on our 47-click test,
+        see the <a href="README.md#quality">comparison</a>).
+        Weights: Meta's <a href="SAM_LICENSE">SAM License</a>. Sample photos: <a href="samples/CREDITS.md">Wikimedia credits</a>.
+      </footer>
+    </div>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
