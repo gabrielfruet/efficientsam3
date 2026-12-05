@@ -20,7 +20,9 @@
     button, label.button { font: inherit; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: #111; cursor: pointer; box-shadow: 0 1px 2px #0001; }
     button:disabled { color: var(--muted); cursor: default; }
     button.active { background: var(--blue); border-color: var(--blue); color: #fff; }
-    .hint, #mask-info { color: var(--muted); font-size: .85rem; margin: .5rem 0 0; }
+    .legend { display: grid; grid-template-columns: auto 1fr; gap: .4rem .75rem; align-items: center; font-size: .9rem; color: var(--text-2); }
+    kbd { justify-self: start; font: .8rem ui-monospace, monospace; color: #111; padding: .1rem .4rem; border: 1px solid #d1d5db; border-bottom-width: 2px; border-radius: 6px; background: #f9fafb; }
+    #mask-info { color: var(--muted); font-size: .85rem; margin: .5rem 0 0; }
     #samples { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
     #samples button { padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; box-shadow: none; }
     #samples button.active { border-color: var(--blue); background: none; }
@@ -47,12 +49,12 @@
     <aside>
       <p>Tools</p>
       <section>
-        <p>Click Mode</p>
-        <div class="row">
-          <button id="mode-include" class="active">Include</button>
-          <button id="mode-exclude">Exclude</button>
+        <p>How to</p>
+        <div class="legend">
+          <kbd>click</kbd><span>add</span>
+          <kbd>right-click</kbd><span>remove</span>
+          <kbd>drag</kbd><span>box</span>
         </div>
-        <p class="hint">Shift-click or right-click flips it for one click. Drag to draw a box.</p>
       </section>
       <section>
         <p>Mask</p>
