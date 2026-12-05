@@ -156,9 +156,7 @@ view.addEventListener("contextmenu", (e) => e.preventDefault());
 view.addEventListener("pointerdown", (e) => {
   if (document.body.dataset.state !== "ready") return; // features not ready for this image yet
   view.setPointerCapture(e.pointerId);
-  // Shift or right-click flips the mode for one click.
-  const negative = (e.button === 2 || e.shiftKey) !== (mode === "exclude");
-  state.drag = { start: toImage(e), client: [e.clientX, e.clientY], negative, box: null };
+  state.drag = { start: toImage(e), client: [e.clientX, e.clientY], negative: e.button === 2 || e.shiftKey, box: null };
 });
 view.addEventListener("pointermove", (e) => {
   const d = state.drag;
@@ -176,15 +174,6 @@ view.addEventListener("pointerup", () => {
   draw();
   decode();
 });
-
-let mode = "include";
-for (const m of ["include", "exclude"]) {
-  $(`#mode-${m}`).onclick = () => {
-    mode = m;
-    $("#mode-include").classList.toggle("active", m === "include");
-    $("#mode-exclude").classList.toggle("active", m === "exclude");
-  };
-}
 
 $("#next").onclick = () => showCandidate((state.shown + 1) % 3);
 $("#clear").onclick = clearPrompts;

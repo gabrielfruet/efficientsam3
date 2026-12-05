@@ -184,15 +184,3 @@ test("an unreadable file shows an error", async ({ page }) => {
   await page.setInputFiles("#file", { name: "photo.heic", mimeType: "image/heic", buffer: Buffer.from("not an image") });
   await expect(page.locator("#status")).toContainText("Error", { timeout: 30_000 });
 });
-
-test("exclude mode makes a plain click negative", async ({ page }) => {
-  await openSample(page);
-  const a = await clientPoint(page, 841, 96), b = await clientPoint(page, 1200, 150);
-  await page.mouse.click(a.x, a.y);
-  await page.click("#mode-exclude");
-  await page.mouse.click(b.x, b.y);
-  await page.click("#mode-include");
-  await page.mouse.click(b.x, b.y, { button: "right" }); // right-click still excludes in include mode
-  const { points } = (await lastDecode(page)).prompt;
-  expect(points.map((p) => p.label)).toEqual([1, 0, 0]);
-});
