@@ -1,6 +1,6 @@
 // Pure functions from model.js, run in Node: no browser, no model.
 import { test, expect } from "@playwright/test";
-import { fetchCached, loadSessions, loadWithFallback, pickBackend, resizeRGB, toDecoderInputs, upsampleMask } from "../model.js";
+import { fetchCached, loadModel, pickBackend, resizeRGB, toDecoderInputs, upsampleMask } from "../model.js";
 
 const close = (got, want) => want.forEach((w, i) => expect(got[i]).toBeCloseTo(w, 3));
 
@@ -45,74 +45,76 @@ test("resizeRGB matches torchvision upscale", () => {
   expect(maxDiff(resizeRGB(toRGBA(SRC), 7, 5, 11, 9).subarray(0, 33), UP_9x11_ROW0)).toBeLessThanOrEqual(1);
 });
 
-const fakeGpu = (features) => ({ requestAdapter: async () => ({ features: new Set(features) }) });
+const fakeGpu = { requestAdapter: async () => ({}) };
 
-// The fp16 encoder missed the browser parity bar (IoU 0.95 on one case), so it never ships.
-test("pickBackend keeps the fp32 encoder even with shader-f16", async () => {
-  expect(await pickBackend({ gpu: fakeGpu(["shader-f16"]) })).toEqual(
-    { backend: "webgpu", encoderFile: "image_encoder.onnx", decoderFile: "click_decoder.onnx" });
-});
-
-test("pickBackend uses fp32 on WebGPU without shader-f16", async () => {
-  expect((await pickBackend({ gpu: fakeGpu([]) })).encoderFile).toBe("image_encoder.onnx");
+test("pickBackend uses webgpu when there's an adapter", async () => {
+  expect(await pickBackend({ gpu: fakeGpu })).toBe("webgpu");
 });
 
 test("pickBackend falls back to wasm without an adapter", async () => {
-  const choice = await pickBackend({ gpu: { requestAdapter: async () => null } });
-  expect(choice).toEqual({ backend: "wasm", encoderFile: "image_encoder.onnx", decoderFile: "click_decoder.onnx" });
-  expect((await pickBackend({ gpu: undefined })).backend).toBe("wasm");
+  expect(await pickBackend({ gpu: { requestAdapter: async () => null } })).toBe("wasm");
+  expect(await pickBackend({ gpu: undefined })).toBe("wasm");
 });
 
 test("pickBackend honours forced wasm", async () => {
-  expect((await pickBackend({ gpu: fakeGpu(["shader-f16"]), forced: "wasm" })).backend).toBe("wasm");
+  expect(await pickBackend({ gpu: fakeGpu, forced: "wasm" })).toBe("wasm");
 });
 
-test("loadWithFallback retries on wasm when webgpu sessions fail", async () => {
-  const tried = [];
-  const load = async (c) => {
-    tried.push(c.backend);
-    if (c.backend === "webgpu") throw new Error("op not supported");
-    return { backend: c.backend };
-  };
-  const sessions = await loadWithFallback({ backend: "webgpu", encoderFile: "e", decoderFile: "d" }, load);
-  expect(tried).toEqual(["webgpu", "wasm"]);
-  expect(sessions.backend).toBe("wasm");
-});
+/** Stand-in for fetch that answers every URL with one byte and counts the calls. */
+function stubFetch() {
+  const real = globalThis.fetch, calls = [];
+  globalThis.fetch = async (url) => { calls.push(url); return new Response(new Uint8Array([7])); };
+  return { calls, restore: () => { globalThis.fetch = real; } };
+}
 
-test("loadWithFallback passes a wasm failure through", async () => {
-  const load = async () => { throw new Error("404"); };
-  await expect(loadWithFallback({ backend: "wasm" }, load)).rejects.toThrow("404");
-});
-
-/** Stand-in for fetch: every URL answers with the given bytes. */
-function stubFetch(bytes) {
-  const real = globalThis.fetch;
-  globalThis.fetch = async () => new Response(new Uint8Array(bytes));
-  return () => { globalThis.fetch = real; };
+/** Stand-in for onnxruntime-web: `fails(backend, n)` says whether the n-th session on a backend fails. */
+function fakeOrt(fails) {
+  const made = [], released = [];
+  const ort = { InferenceSession: { create: async (bytes, { executionProviders: [backend] }) => {
+    const n = made.filter((m) => m === backend).length;
+    made.push(backend);
+    if (fails(backend, n)) throw new Error(`${backend} op not supported`);
+    return { release: async () => released.push(`${backend} ${n}`) };
+  } } };
+  return { ort, made, released };
 }
 
 test("fetchCached works without the Cache API", async () => {
   // Node has no `caches`, like a Firefox private window or a plain-http host.
-  const restore = stubFetch([1, 2, 3]);
+  const net = stubFetch();
   try {
-    expect([...new Uint8Array(await fetchCached("http://x/model.onnx"))]).toEqual([1, 2, 3]);
+    expect([...(await fetchCached("http://x/model.onnx"))]).toEqual([7]);
   } finally {
-    restore();
+    net.restore();
   }
 });
 
-test("loadSessions releases the encoder when the decoder fails", async () => {
-  const restore = stubFetch([0]);
-  const released = [];
-  let calls = 0;
-  const ort = { InferenceSession: { create: async () => {
-    if (calls++) throw new Error("decoder op not supported"); // the encoder builds, the decoder doesn't
-    return { release: async () => released.push("encoder") };
-  } } };
+test("loadModel falls back to wasm and downloads each graph once", async () => {
+  const net = stubFetch(), { ort, made } = fakeOrt((backend) => backend === "webgpu");
   try {
-    await expect(loadSessions({ backend: "webgpu", encoderFile: "e", decoderFile: "d" }, ort)).rejects.toThrow("not supported");
-    expect(released).toEqual(["encoder"]);
+    expect((await loadModel("webgpu", ort)).backend).toBe("wasm");
+    expect(made).toEqual(["webgpu", "wasm", "wasm"]);
+    expect(net.calls.length).toBe(2);
   } finally {
-    restore();
+    net.restore();
+  }
+});
+
+test("loadModel releases a half-built webgpu encoder before falling back", async () => {
+  const net = stubFetch(), { ort, released } = fakeOrt((backend, n) => backend === "webgpu" && n === 1);
+  try {
+    expect((await loadModel("webgpu", ort)).backend).toBe("wasm");
+    expect(released).toEqual(["webgpu 0"]);
+  } finally {
+    net.restore();
+  }
+});
+
+test("loadModel passes a wasm failure through", async () => {
+  const net = stubFetch(), { ort } = fakeOrt(() => true);
+  try {
+    await expect(loadModel("wasm", ort)).rejects.toThrow("wasm op not supported");
+  } finally {
+    net.restore();
   }
 });
