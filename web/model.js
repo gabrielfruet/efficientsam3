@@ -21,24 +21,37 @@ export async function pickBackend({ gpu = globalThis.navigator?.gpu, forced = nu
 
 /** Fetch through the Cache API, so the ~130 MB download happens once per browser. */
 export async function fetchCached(url) {
-  const cache = await caches.open(CACHE_NAME);
-  let res = await cache.match(url);
-  if (!res) {
-    res = await fetch(url);
-    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-    await cache.put(url, res.clone());
-  }
+  const cache = await openCache();
+  const hit = await cache?.match(url);
+  if (hit) return hit.arrayBuffer();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  await cache?.put(url, res.clone()).catch(() => {}); // storage full: just download again next time
   return res.arrayBuffer();
 }
 
-export async function loadSessions({ backend, encoderFile, decoderFile }) {
-  const ort = await import(ORT_URL);
+/** This version's cache, after dropping older ones. Null where there's no Cache API (private windows, plain http). */
+async function openCache() {
+  try {
+    for (const key of await caches.keys()) if (key.startsWith("esam3-") && key !== CACHE_NAME) await caches.delete(key);
+    return await caches.open(CACHE_NAME);
+  } catch {
+    return null;
+  }
+}
+
+export async function loadSessions({ backend, encoderFile, decoderFile }, ort = null) {
+  ort ??= await import(ORT_URL);
   const create = async (file) =>
     ort.InferenceSession.create(new Uint8Array(await fetchCached(MODEL_BASE + file)), { executionProviders: [backend] });
   // One at a time: the WebGPU EP refuses to create two sessions concurrently.
   const encoder = await create(encoderFile);
-  const decoder = await create(decoderFile);
-  return { ort, encoder, decoder, backend };
+  try {
+    return { ort, encoder, decoder: await create(decoderFile), backend };
+  } catch (e) {
+    await encoder.release(); // don't keep its GPU memory while the WASM fallback loads
+    throw e;
+  }
 }
 
 /** Load on the chosen backend; if WebGPU can't build the sessions (a missing op, device limits), use WASM. */

@@ -14,9 +14,10 @@ async function handle(msg) {
       self.postMessage({ type: "ready", backend: sessions.backend, ms: ms() });
     } else if (msg.type === "encode") {
       imageId = msg.id;
-      features = null;
-      features = await encodeImage(sessions, toPixelValues(msg.bitmap));
-      msg.bitmap.close();
+      features = null; // if this encode fails, decodes must not fall back to the last image
+      const pixels = toPixelValues(msg.bitmap);
+      msg.bitmap.close(); // before encoding, so a failed encode doesn't keep it
+      features = await encodeImage(sessions, pixels);
       self.postMessage({ type: "encoded", id: msg.id, ms: ms() });
     } else if (msg.type === "decode") {
       // Never decode against another image's features.
