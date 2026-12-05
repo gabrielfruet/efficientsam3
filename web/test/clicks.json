@@ -1,0 +1,472 @@
+[
+ {
+  "image": "bicycles_0.jpg",
+  "prompt": "bicycle",
+  "src": "bicycles_0__bicycle",
+  "inst": 42,
+  "size": "small",
+  "x": 268,
+  "y": 177,
+  "area_pct": 0.366
+ },
+ {
+  "image": "bicycles_0.jpg",
+  "prompt": "van",
+  "src": "bicycles_0__van",
+  "inst": 0,
+  "size": "large",
+  "x": 841,
+  "y": 96,
+  "area_pct": 4.264
+ },
+ {
+  "image": "bicycles_0.jpg",
+  "prompt": "van",
+  "src": "bicycles_0__van",
+  "inst": 1,
+  "size": "large",
+  "x": 1279,
+  "y": 175,
+  "area_pct": 1.742
+ },
+ {
+  "image": "birds_wire_0.jpg",
+  "prompt": "bird",
+  "src": "birds_wire_0__bird",
+  "inst": 35,
+  "size": "small",
+  "x": 1094,
+  "y": 661,
+  "area_pct": 0.049
+ },
+ {
+  "image": "birds_wire_0.jpg",
+  "prompt": "bird",
+  "src": "birds_wire_0__bird",
+  "inst": 62,
+  "size": "small",
+  "x": 1087,
+  "y": 376,
+  "area_pct": 0.084
+ },
+ {
+  "image": "cat_sofa_5.jpg",
+  "prompt": "cat",
+  "src": "cat_sofa_5__cat",
+  "inst": 4,
+  "size": "large",
+  "x": 75,
+  "y": 560,
+  "area_pct": 26.136
+ },
+ {
+  "image": "cat_sofa_5.jpg",
+  "prompt": "cat",
+  "src": "cat_sofa_5__cat",
+  "inst": 0,
+  "size": "large",
+  "x": 977,
+  "y": 444,
+  "area_pct": 34.151
+ },
+ {
+  "image": "cat_sofa_5.jpg",
+  "prompt": "blanket",
+  "src": "cat_sofa_5__blanket",
+  "inst": 1,
+  "size": "large",
+  "x": 0,
+  "y": 256,
+  "area_pct": 2.554
+ },
+ {
+  "image": "cat_sofa_5.jpg",
+  "prompt": "blanket",
+  "src": "cat_sofa_5__blanket",
+  "inst": 25,
+  "size": "large",
+  "x": 1150,
+  "y": 771,
+  "area_pct": 11.843
+ },
+ {
+  "image": "construction_0.jpg",
+  "prompt": "person",
+  "src": "construction_0__person",
+  "inst": 1,
+  "size": "large",
+  "x": 545,
+  "y": 440,
+  "area_pct": 2.236
+ },
+ {
+  "image": "construction_0.jpg",
+  "prompt": "hard hat",
+  "src": "construction_0__hard_hat",
+  "inst": 1,
+  "size": "small",
+  "x": 516,
+  "y": 345,
+  "area_pct": 0.271
+ },
+ {
+  "image": "construction_0.jpg",
+  "prompt": "bottle",
+  "src": "construction_0__bottle",
+  "inst": 0,
+  "size": "small",
+  "x": 612,
+  "y": 320,
+  "area_pct": 0.045
+ },
+ {
+  "image": "construction_0.jpg",
+  "prompt": "bottle",
+  "src": "construction_0__bottle",
+  "inst": 4,
+  "size": "large",
+  "x": 388,
+  "y": 604,
+  "area_pct": 2.882
+ },
+ {
+  "image": "dog_beach_2.jpg",
+  "prompt": "dog",
+  "src": "dog_beach_2__dog",
+  "inst": 8,
+  "size": "small",
+  "x": 1131,
+  "y": 459,
+  "area_pct": 0.125
+ },
+ {
+  "image": "dog_beach_2.jpg",
+  "prompt": "dog",
+  "src": "dog_beach_2__dog",
+  "inst": 9,
+  "size": "small",
+  "x": 1030,
+  "y": 460,
+  "area_pct": 0.055
+ },
+ {
+  "image": "dog_beach_2.jpg",
+  "prompt": "dog",
+  "src": "dog_beach_2__dog",
+  "inst": 3,
+  "size": "large",
+  "x": 604,
+  "y": 411,
+  "area_pct": 13.923
+ },
+ {
+  "image": "dog_beach_2.jpg",
+  "prompt": "person",
+  "src": "dog_beach_2__person",
+  "inst": 22,
+  "size": "small",
+  "x": 311,
+  "y": 463,
+  "area_pct": 0.083
+ },
+ {
+  "image": "dog_beach_2.jpg",
+  "prompt": "person",
+  "src": "dog_beach_2__person",
+  "inst": 39,
+  "size": "small",
+  "x": 1009,
+  "y": 378,
+  "area_pct": 0.454
+ },
+ {
+  "image": "fruit_0.jpg",
+  "prompt": "apple",
+  "src": "fruit_0__apple",
+  "inst": 116,
+  "size": "small",
+  "x": 587,
+  "y": 821,
+  "area_pct": 0.395
+ },
+ {
+  "image": "fruit_0.jpg",
+  "prompt": "apple",
+  "src": "fruit_0__apple",
+  "inst": 103,
+  "size": "small",
+  "x": 1060,
+  "y": 566,
+  "area_pct": 0.583
+ },
+ {
+  "image": "fruit_0.jpg",
+  "prompt": "price tag",
+  "src": "fruit_0__price_tag",
+  "inst": 44,
+  "size": "small",
+  "x": 723,
+  "y": 222,
+  "area_pct": 0.764
+ },
+ {
+  "image": "fruit_0.jpg",
+  "prompt": "price tag",
+  "src": "fruit_0__price_tag",
+  "inst": 25,
+  "size": "small",
+  "x": 338,
+  "y": 335,
+  "area_pct": 0.157
+ },
+ {
+  "image": "fruit_0.jpg",
+  "prompt": "price tag",
+  "src": "fruit_0__price_tag",
+  "inst": 8,
+  "size": "large",
+  "x": 1046,
+  "y": 442,
+  "area_pct": 2.266
+ },
+ {
+  "image": "fruit_0.jpg",
+  "prompt": "price tag",
+  "src": "fruit_0__price_tag",
+  "inst": 3,
+  "size": "large",
+  "x": 519,
+  "y": 621,
+  "area_pct": 1.019
+ },
+ {
+  "image": "kitchen_2.jpg",
+  "prompt": "pan",
+  "src": "kitchen_2__pan",
+  "inst": 12,
+  "size": "small",
+  "x": 331,
+  "y": 302,
+  "area_pct": 0.353
+ },
+ {
+  "image": "kitchen_2.jpg",
+  "prompt": "pan",
+  "src": "kitchen_2__pan",
+  "inst": 20,
+  "size": "small",
+  "x": 397,
+  "y": 338,
+  "area_pct": 0.879
+ },
+ {
+  "image": "kitchen_2.jpg",
+  "prompt": "person",
+  "src": "kitchen_2__person",
+  "inst": 3,
+  "size": "large",
+  "x": 555,
+  "y": 415,
+  "area_pct": 7.203
+ },
+ {
+  "image": "kitchen_2.jpg",
+  "prompt": "lamp",
+  "src": "kitchen_2__lamp",
+  "inst": 2,
+  "size": "small",
+  "x": 722,
+  "y": 194,
+  "area_pct": 0.122
+ },
+ {
+  "image": "kitchen_2.jpg",
+  "prompt": "lamp",
+  "src": "kitchen_2__lamp",
+  "inst": 19,
+  "size": "small",
+  "x": 897,
+  "y": 198,
+  "area_pct": 0.118
+ },
+ {
+  "image": "kitchen_2.jpg",
+  "prompt": "lamp",
+  "src": "kitchen_2__lamp",
+  "inst": 15,
+  "size": "large",
+  "x": 318,
+  "y": 84,
+  "area_pct": 3.341
+ },
+ {
+  "image": "market_0.jpg",
+  "prompt": "person",
+  "src": "market_0__person",
+  "inst": 23,
+  "size": "small",
+  "x": 536,
+  "y": 378,
+  "area_pct": 0.12
+ },
+ {
+  "image": "market_0.jpg",
+  "prompt": "person",
+  "src": "market_0__person",
+  "inst": 81,
+  "size": "small",
+  "x": 650,
+  "y": 379,
+  "area_pct": 0.105
+ },
+ {
+  "image": "market_0.jpg",
+  "prompt": "person",
+  "src": "market_0__person",
+  "inst": 36,
+  "size": "large",
+  "x": 1005,
+  "y": 553,
+  "area_pct": 3.773
+ },
+ {
+  "image": "market_0.jpg",
+  "prompt": "person",
+  "src": "market_0__person",
+  "inst": 11,
+  "size": "large",
+  "x": 817,
+  "y": 419,
+  "area_pct": 1.458
+ },
+ {
+  "image": "market_0.jpg",
+  "prompt": "tent",
+  "src": "market_0__tent",
+  "inst": 34,
+  "size": "small",
+  "x": 548,
+  "y": 330,
+  "area_pct": 0.425
+ },
+ {
+  "image": "market_0.jpg",
+  "prompt": "tent",
+  "src": "market_0__tent",
+  "inst": 10,
+  "size": "small",
+  "x": 650,
+  "y": 349,
+  "area_pct": 0.051
+ },
+ {
+  "image": "market_0.jpg",
+  "prompt": "tent",
+  "src": "market_0__tent",
+  "inst": 54,
+  "size": "large",
+  "x": 1023,
+  "y": 275,
+  "area_pct": 1.14
+ },
+ {
+  "image": "market_0.jpg",
+  "prompt": "tent",
+  "src": "market_0__tent",
+  "inst": 49,
+  "size": "large",
+  "x": 521,
+  "y": 189,
+  "area_pct": 23.288
+ },
+ {
+  "image": "parking_2.jpg",
+  "prompt": "car",
+  "src": "parking_2__car",
+  "inst": 8,
+  "size": "small",
+  "x": 73,
+  "y": 553,
+  "area_pct": 0.028
+ },
+ {
+  "image": "parking_2.jpg",
+  "prompt": "car",
+  "src": "parking_2__car",
+  "inst": 0,
+  "size": "small",
+  "x": 142,
+  "y": 607,
+  "area_pct": 0.049
+ },
+ {
+  "image": "parking_2.jpg",
+  "prompt": "building",
+  "src": "parking_2__building",
+  "inst": 23,
+  "size": "small",
+  "x": 477,
+  "y": 271,
+  "area_pct": 0.227
+ },
+ {
+  "image": "parking_2.jpg",
+  "prompt": "building",
+  "src": "parking_2__building",
+  "inst": 22,
+  "size": "small",
+  "x": 404,
+  "y": 270,
+  "area_pct": 0.62
+ },
+ {
+  "image": "parking_2.jpg",
+  "prompt": "building",
+  "src": "parking_2__building",
+  "inst": 4,
+  "size": "large",
+  "x": 556,
+  "y": 290,
+  "area_pct": 1.669
+ },
+ {
+  "image": "parking_2.jpg",
+  "prompt": "building",
+  "src": "parking_2__building",
+  "inst": 26,
+  "size": "large",
+  "x": 96,
+  "y": 392,
+  "area_pct": 5.384
+ },
+ {
+  "image": "plants_5.jpg",
+  "prompt": "potted plant",
+  "src": "plants_5__potted_plant",
+  "inst": 2,
+  "size": "large",
+  "x": 324,
+  "y": 560,
+  "area_pct": 4.517
+ },
+ {
+  "image": "plants_5.jpg",
+  "prompt": "potted plant",
+  "src": "plants_5__potted_plant",
+  "inst": 0,
+  "size": "large",
+  "x": 939,
+  "y": 586,
+  "area_pct": 3.454
+ },
+ {
+  "image": "plants_5.jpg",
+  "prompt": "teapot",
+  "src": "plants_5__teapot",
+  "inst": 0,
+  "size": "large",
+  "x": 625,
+  "y": 697,
+  "area_pct": 2.083
+ }
+]
