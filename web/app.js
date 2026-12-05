@@ -1,5 +1,5 @@
 // Page logic: pick an image, turn clicks and drags into prompts, draw the mask the worker returns.
-import { bestCandidate, candidate, upsampleMask } from "./model.js";
+import { bestCandidate, candidate, openBitmap, upsampleMask } from "./model.js";
 
 const SAMPLES = ["bicycles_0.jpg", "birds_wire_0.jpg", "cat_sofa_5.jpg", "construction_0.jpg", "dog_beach_2.jpg",
   "fruit_0.jpg", "kitchen_2.jpg", "market_0.jpg", "parking_2.jpg", "plants_5.jpg"];
@@ -36,6 +36,10 @@ worker.onmessage = ({ data: msg }) => {
   if (msg.type === "decoded" || msg.type === "stale" || msg.type === "error") document.body.dataset.decoding = "false";
   render();
 };
+worker.onerror = (e) => {
+  times.loadError = `the worker didn't start (${e.message || "see the console"})`;
+  render();
+};
 worker.postMessage({ type: "load", forced: new URLSearchParams(location.search).get("backend") });
 
 /** What the page can do right now: loading, idle (no image), encoding, or ready for clicks. */
@@ -68,7 +72,7 @@ async function openImage(source) {
   let blob, bitmap;
   try {
     blob = await source;
-    bitmap = await createImageBitmap(blob);
+    bitmap = await openBitmap(blob);
   } catch (e) {
     if (id !== state.imageId) return;
     times.error = `can't open this image (${e.message})`;
@@ -165,10 +169,13 @@ function draw() {
   }
 }
 
-/** Pointer position in natural-image pixels; the canvas is scaled by CSS. */
+/** Pointer position in image pixels, kept inside the image (a captured drag can leave the canvas). */
 function toImage(e) {
-  const r = view.getBoundingClientRect();
-  return { x: ((e.clientX - r.left) * view.width) / r.width, y: ((e.clientY - r.top) * view.height) / r.height };
+  const r = view.getBoundingClientRect(), clamp = (v, max) => Math.min(Math.max(v, 0), max);
+  return {
+    x: clamp(((e.clientX - r.left) * view.width) / r.width, view.width),
+    y: clamp(((e.clientY - r.top) * view.height) / r.height, view.height),
+  };
 }
 
 view.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -210,14 +217,27 @@ $("#download").onclick = async () => {
 };
 
 for (const b of document.querySelectorAll(".upload")) b.onclick = () => $("#file").click();
-$("#file").onchange = (e) => e.target.files[0] && openImage(e.target.files[0]);
+const highlightSample = (button) =>
+  document.querySelectorAll("#samples button").forEach((b) => b.classList.toggle("active", b === button));
+
+/** Open a file from the picker or a drop; no sample is highlighted then. */
+function openFile(file) {
+  highlightSample(null);
+  openImage(file);
+}
+
+$("#file").onchange = (e) => {
+  const [file] = e.target.files;
+  e.target.value = ""; // so picking the same file again still fires change
+  if (file) openFile(file);
+};
 const stage = $("#stage");
 stage.ondragover = (e) => { e.preventDefault(); stage.classList.add("over"); };
 stage.ondragleave = () => stage.classList.remove("over");
 stage.ondrop = (e) => {
   e.preventDefault();
   stage.classList.remove("over");
-  if (e.dataTransfer.files[0]) openImage(e.dataTransfer.files[0]);
+  if (e.dataTransfer.files[0]) openFile(e.dataTransfer.files[0]);
 };
 
 for (const name of SAMPLES) {
@@ -225,7 +245,7 @@ for (const name of SAMPLES) {
   b.dataset.sample = name;
   b.append(Object.assign(document.createElement("img"), { src: `samples/${name}`, alt: name, loading: "lazy" }));
   b.onclick = () => {
-    document.querySelectorAll("#samples button").forEach((x) => x.classList.toggle("active", x === b));
+    highlightSample(b);
     openImage(fetch(`samples/${name}`).then((r) => r.blob()));
   };
   $("#samples").append(b);
