@@ -1,6 +1,6 @@
 // Pure functions from model.js, run in Node: no browser, no model.
 import { test, expect } from "@playwright/test";
-import { loadWithFallback, pickBackend, resizeRGB, toDecoderInputs, upsampleMask } from "../model.js";
+import { fetchCached, loadSessions, loadWithFallback, pickBackend, resizeRGB, toDecoderInputs, upsampleMask } from "../model.js";
 
 const close = (got, want) => want.forEach((w, i) => expect(got[i]).toBeCloseTo(w, 3));
 
@@ -82,4 +82,37 @@ test("loadWithFallback retries on wasm when webgpu sessions fail", async () => {
 test("loadWithFallback passes a wasm failure through", async () => {
   const load = async () => { throw new Error("404"); };
   await expect(loadWithFallback({ backend: "wasm" }, load)).rejects.toThrow("404");
+});
+
+/** Stand-in for fetch: every URL answers with the given bytes. */
+function stubFetch(bytes) {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response(new Uint8Array(bytes));
+  return () => { globalThis.fetch = real; };
+}
+
+test("fetchCached works without the Cache API", async () => {
+  // Node has no `caches`, like a Firefox private window or a plain-http host.
+  const restore = stubFetch([1, 2, 3]);
+  try {
+    expect([...new Uint8Array(await fetchCached("http://x/model.onnx"))]).toEqual([1, 2, 3]);
+  } finally {
+    restore();
+  }
+});
+
+test("loadSessions releases the encoder when the decoder fails", async () => {
+  const restore = stubFetch([0]);
+  const released = [];
+  let calls = 0;
+  const ort = { InferenceSession: { create: async () => {
+    if (calls++) throw new Error("decoder op not supported"); // the encoder builds, the decoder doesn't
+    return { release: async () => released.push("encoder") };
+  } } };
+  try {
+    await expect(loadSessions({ backend: "webgpu", encoderFile: "e", decoderFile: "d" }, ort)).rejects.toThrow("not supported");
+    expect(released).toEqual(["encoder"]);
+  } finally {
+    restore();
+  }
 });
