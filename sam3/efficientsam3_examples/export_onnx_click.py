@@ -16,6 +16,9 @@ The resolution is fixed at 1008 because the positional encoding is cached for it
 export_onnx_open_vocab.py). Preprocessing stays outside the graph: resize to 1008x1008
 without keeping the aspect ratio, then (x/255 - 0.5) / 0.5.
 
+Both graphs stay fp32. An fp16 encoder would halve the download, but on WebGPU it missed the
+browser parity bar (mask IoU 0.95 on one of 15 cases, even with LayerNorm/Softmax kept fp32).
+
 Usage:
     python sam3/efficientsam3_examples/export_onnx_click.py                       # TV-M
     python sam3/efficientsam3_examples/export_onnx_click.py --backbone efficientvit   # EV-M
@@ -25,6 +28,7 @@ import argparse
 import os
 import sys
 
+import numpy as np
 import torch
 import torch.nn as nn
 
@@ -33,7 +37,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sam3.model_builder import build_efficientsam3_image_model  # noqa: E402
 
 SIZE = 1008
+LOW_RES = 288  # decoder mask logits are SIZE / 3.5
 BACKBONES = {"tinyvit": "11m", "efficientvit": "b1", "repvit": "m1.1"}
+SAM3_CHECKPOINT = "../checkpoints/sam3/sam3.pt"
 
 
 def default_checkpoint(backbone: str) -> str:
@@ -116,19 +122,33 @@ class ClickDecoder(nn.Module):
         return torch.clamp(masks, -32.0, 32.0), iou
 
 
-def to_fp16(path: str) -> str:
-    """fp16 weights and math, inputs and outputs still float32. Half the download, but on
-    WebGPU it missed the browser parity bar (mask IoU 0.95 on one of 15 cases, even with
-    LayerNorm/Softmax/Erf/Div kept in fp32), so the web demo doesn't use it."""
-    import onnx
-    from onnxconverter_common import float16
+def to_decoder_inputs(points, box, w, h):
+    """Box corners first (labels 2, 3), then points; coords scaled to the 1008x1008 input."""
+    xy, labels = [], []
+    if box is not None:
+        x0, y0, x1, y1 = box
+        xy += [[min(x0, x1), min(y0, y1)], [max(x0, x1), max(y0, y1)]]
+        labels += [2, 3]
+    xy += [[p["x"], p["y"]] for p in points]
+    labels += [p["label"] for p in points]
+    coords = np.array(xy, np.float32) * np.array([SIZE / w, SIZE / h], np.float32)
+    return coords[None], np.array(labels, np.float32)[None]
 
-    out = path.replace(".onnx", "_fp16.onnx")
-    onnx.save(float16.convert_float_to_float16(onnx.load(path), keep_io_types=True), out)
-    return out
+
+def decoder_feed(feats, coords, labels, mask=None):
+    """click_decoder.onnx inputs: the encoder's 3 outputs, a prompt, and optionally a mask to refine."""
+    return {
+        "image_embed": feats[0],
+        "high_res_feats_0": feats[1],
+        "high_res_feats_1": feats[2],
+        "point_coords": coords.astype(np.float32),
+        "point_labels": labels.astype(np.float32),
+        "mask_input": np.zeros((1, 1, LOW_RES, LOW_RES), np.float32) if mask is None else mask.astype(np.float32),
+        "has_mask_input": np.array([0.0 if mask is None else 1.0], np.float32),
+    }
 
 
-def export(backbone: str, checkpoint: str, sam3_checkpoint: str, out_dir: str, fp16_encoder: bool = False):
+def export(backbone: str, checkpoint: str, sam3_checkpoint: str, out_dir: str):
     os.makedirs(out_dir, exist_ok=True)
     model = build_click_model(backbone, checkpoint, sam3_checkpoint)
     encoder, decoder = ImageEncoder(model).eval(), ClickDecoder(model).eval()
@@ -140,27 +160,23 @@ def export(backbone: str, checkpoint: str, sam3_checkpoint: str, out_dir: str, f
                           output_names=["image_embed", "high_res_feats_0", "high_res_feats_1"],
                           opset_version=17, do_constant_folding=True, dynamo=False)
         prompt = (torch.tensor([[[500.0, 400.0], [600.0, 300.0]]]), torch.tensor([[1.0, 0.0]]),
-                  torch.zeros(1, 1, 288, 288), torch.zeros(1))
+                  torch.zeros(1, 1, LOW_RES, LOW_RES), torch.zeros(1))
         torch.onnx.export(decoder, (*feats, *prompt), dec_path,
                           input_names=["image_embed", "high_res_feats_0", "high_res_feats_1",
                                        "point_coords", "point_labels", "mask_input", "has_mask_input"],
                           output_names=["low_res_masks", "iou_predictions"],
                           dynamic_axes={"point_coords": {1: "num_points"}, "point_labels": {1: "num_points"}},
                           opset_version=17, do_constant_folding=True, dynamo=False)
-    paths = [enc_path, dec_path]
-    if fp16_encoder:
-        paths.append(to_fp16(enc_path))
-    for p in paths:
+    for p in (enc_path, dec_path):
         print(f"saved {p} ({os.path.getsize(p) / 1e6:.1f} MB)")
-    return paths
+    return enc_path, dec_path
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--backbone", choices=BACKBONES, default="tinyvit")
     ap.add_argument("--checkpoint", help="default: ../checkpoints/efficientsam3_ft/efficientsam3_<backbone>.pt")
-    ap.add_argument("--sam3-checkpoint", default="../checkpoints/sam3/sam3.pt")
+    ap.add_argument("--sam3-checkpoint", default=SAM3_CHECKPOINT)
     ap.add_argument("--output-dir", default="web/models")
-    ap.add_argument("--fp16-encoder", action="store_true")
     a = ap.parse_args()
-    export(a.backbone, a.checkpoint or default_checkpoint(a.backbone), a.sam3_checkpoint, a.output_dir, a.fp16_encoder)
+    export(a.backbone, a.checkpoint or default_checkpoint(a.backbone), a.sam3_checkpoint, a.output_dir)
