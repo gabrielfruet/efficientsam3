@@ -65,16 +65,15 @@ async function openImage(source) {
   } catch (e) {
     if (id !== state.imageId) return;
     times.error = `can't open this image (${e.message})`;
-    view.style.display = "none";
-    $("#hint").style.display = "";
+    $("#stage").classList.add("empty");
     return setState("idle");
   }
   if (id !== state.imageId) return bitmap.close();
   Object.assign(state, { bitmap, width: bitmap.width, height: bitmap.height });
   view.width = bitmap.width;
   view.height = bitmap.height;
-  view.style.display = "block";
-  $("#hint").style.display = "none";
+  $("#stage").classList.remove("empty");
+  $("#stage").scrollIntoView({ block: "nearest" }); // on narrow screens the samples sit below it
   clearPrompts();
   // The worker gets its own copy: the page keeps `bitmap` for drawing.
   const copy = await createImageBitmap(bitmap);
@@ -157,7 +156,9 @@ view.addEventListener("contextmenu", (e) => e.preventDefault());
 view.addEventListener("pointerdown", (e) => {
   if (document.body.dataset.state !== "ready") return; // features not ready for this image yet
   view.setPointerCapture(e.pointerId);
-  state.drag = { start: toImage(e), client: [e.clientX, e.clientY], negative: e.button === 2 || e.shiftKey, box: null };
+  // Shift or right-click flips the mode for one click.
+  const negative = (e.button === 2 || e.shiftKey) !== (mode === "exclude");
+  state.drag = { start: toImage(e), client: [e.clientX, e.clientY], negative, box: null };
 });
 view.addEventListener("pointermove", (e) => {
   const d = state.drag;
@@ -175,6 +176,15 @@ view.addEventListener("pointerup", () => {
   draw();
   decode();
 });
+
+let mode = "include";
+for (const m of ["include", "exclude"]) {
+  $(`#mode-${m}`).onclick = () => {
+    mode = m;
+    $("#mode-include").classList.toggle("active", m === "include");
+    $("#mode-exclude").classList.toggle("active", m === "exclude");
+  };
+}
 
 $("#next").onclick = () => showCandidate((state.shown + 1) % 3);
 $("#clear").onclick = clearPrompts;
