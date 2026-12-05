@@ -9,7 +9,7 @@ const view = $("#view"), ctx = view.getContext("2d");
 
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
 const state = { imageId: 0, bitmap: null, width: 0, height: 0, points: [], box: null, maskInput: null,
-  candidates: null, shown: 0, mask: null, drag: null, request: 0 };
+  candidates: null, shown: 0, mask: null, overlay: null, drag: null, request: 0 };
 const times = { backend: "", load: 0, encode: 0, decode: 0, error: "" };
 
 worker.onmessage = ({ data: msg }) => {
@@ -65,25 +65,34 @@ async function openImage(source) {
   } catch (e) {
     if (id !== state.imageId) return;
     times.error = `can't open this image (${e.message})`;
-    $("#stage").classList.add("empty");
-    return setState("idle");
+    showImage(null);
+    if (document.body.dataset.state !== "loading") setState("idle");
+    return;
   }
   if (id !== state.imageId) return bitmap.close();
-  Object.assign(state, { bitmap, width: bitmap.width, height: bitmap.height });
-  view.width = bitmap.width;
-  view.height = bitmap.height;
-  $("#stage").classList.remove("empty");
-  $("#stage").scrollIntoView({ block: "nearest" }); // on narrow screens the samples sit below it
-  clearPrompts();
+  showImage(bitmap);
   // The worker gets its own copy: the page keeps `bitmap` for drawing.
   const copy = await createImageBitmap(bitmap);
   if (id !== state.imageId) return copy.close();
   worker.postMessage({ type: "encode", id, bitmap: copy }, [copy]);
 }
 
+/** Put a new image on screen, or the drop zone back with null, and forget the old prompts. */
+function showImage(bitmap) {
+  state.bitmap?.close();
+  Object.assign(state, { bitmap, width: bitmap?.width ?? 0, height: bitmap?.height ?? 0 });
+  $("#stage").classList.toggle("empty", !bitmap);
+  if (bitmap) {
+    view.width = bitmap.width;
+    view.height = bitmap.height;
+    $("#stage").scrollIntoView({ block: "nearest" }); // on narrow screens the samples sit below it
+  }
+  clearPrompts();
+}
+
 function clearPrompts() {
   state.request += 1; // any decode still in flight is now outdated
-  Object.assign(state, { points: [], box: null, maskInput: null, candidates: null, mask: null });
+  Object.assign(state, { points: [], box: null, maskInput: null, candidates: null, mask: null, overlay: null });
   document.body.dataset.decoding = "false";
   $("#mask-info").textContent = "";
   for (const id of ["#next", "#clear", "#download"]) $(id).disabled = true;
@@ -106,28 +115,32 @@ function showCandidate(k) {
   const { lowRes, ious } = state.candidates;
   state.maskInput = candidate(lowRes, k); // the next prompt refines the mask the user is looking at
   const bits = upsampleMask(candidate(lowRes, k), state.width, state.height);
-  const img = new ImageData(state.width, state.height);
+  // White for the PNG download, half-transparent blue for the overlay. Built once here, not on every redraw.
+  const white = new ImageData(state.width, state.height), blue = new ImageData(state.width, state.height);
   let count = 0;
-  for (let i = 0; i < bits.length; i++) if (bits[i]) { img.data.set([255, 255, 255, 255], i * 4); count++; }
-  state.mask = new OffscreenCanvas(state.width, state.height);
-  state.mask.getContext("2d").putImageData(img, 0, 0);
+  for (let i = 0; i < bits.length; i++) {
+    if (!bits[i]) continue;
+    white.data.set([255, 255, 255, 255], i * 4);
+    blue.data.set([37, 99, 235, 128], i * 4);
+    count++;
+  }
+  state.mask = toCanvas(white);
+  state.overlay = toCanvas(blue);
   $("#mask-info").textContent = `Mask ${k + 1}/3 · predicted IoU ${ious[k].toFixed(2)} · ${count.toLocaleString("en-US")} px`;
   $("#next").disabled = $("#download").disabled = false;
   draw();
 }
 
+function toCanvas(img) {
+  const c = new OffscreenCanvas(img.width, img.height);
+  c.getContext("2d").putImageData(img, 0, 0);
+  return c;
+}
+
 function draw() {
   if (!state.bitmap) return;
   ctx.drawImage(state.bitmap, 0, 0);
-  if (state.mask) {
-    // Tint the white mask blue, then lay it over the photo.
-    const tint = new OffscreenCanvas(state.width, state.height), t = tint.getContext("2d");
-    t.drawImage(state.mask, 0, 0);
-    t.globalCompositeOperation = "source-in";
-    t.fillStyle = "rgba(37, 99, 235, 0.5)";
-    t.fillRect(0, 0, state.width, state.height);
-    ctx.drawImage(tint, 0, 0);
-  }
+  if (state.overlay) ctx.drawImage(state.overlay, 0, 0);
   const r = Math.max(4, state.width / 200);
   const box = state.drag?.box ?? state.box;
   if (box) {
@@ -165,6 +178,10 @@ view.addEventListener("pointermove", (e) => {
   d.box = { x0: Math.min(d.start.x, p.x), y0: Math.min(d.start.y, p.y), x1: Math.max(d.start.x, p.x), y1: Math.max(d.start.y, p.y) };
   draw();
 });
+view.addEventListener("pointercancel", () => {
+  state.drag = null; // the browser took the pointer (a system gesture): drop the half-drawn box
+  draw();
+});
 view.addEventListener("pointerup", () => {
   const d = state.drag;
   if (!d) return;
@@ -181,9 +198,10 @@ $("#download").onclick = async () => {
   const blob = await state.mask.convertToBlob({ type: "image/png" });
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "mask.png" });
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000); // revoking right away can cancel it in Safari and Firefox
 };
 
+for (const b of document.querySelectorAll(".upload")) b.onclick = () => $("#file").click();
 $("#file").onchange = (e) => e.target.files[0] && openImage(e.target.files[0]);
 const stage = $("#stage");
 stage.ondragover = (e) => { e.preventDefault(); stage.classList.add("over"); };
