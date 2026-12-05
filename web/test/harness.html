@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>model.js test harness</title>
+<script type="module">
+  // Exposes model.js and small helpers on window for page.evaluate in parity.spec.js.
+  import * as model from "../model.js";
+  window.model = model;
+  window.loadBin = async (url) => new Float32Array(await (await fetch(url)).arrayBuffer());
+  window.imageUrl = (name) => (name.endsWith(".png") ? `fixtures/${name}` : `../samples/${name}`);
+  window.loadBitmap = async (url) => createImageBitmap(await (await fetch(url)).blob());
+  window.iou = (a, b) => {
+    let inter = 0, union = 0;
+    for (let i = 0; i < a.length; i++) { const x = a[i] > 0, y = b[i] > 0; inter += x && y; union += x || y; }
+    return union ? inter / union : 1;
+  };
+  window.harnessReady = true;
+</script>
