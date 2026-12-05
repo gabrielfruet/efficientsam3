@@ -82,3 +82,17 @@ test("end to end matches Python ONNX on webgpu @webgpu", async ({ page }) => {
   expect(results[0].backend).toBe("webgpu");
   expectShownMasks(results);
 });
+
+test("openBitmap shrinks huge images so the longest side is MAX_SIDE @wasm", async ({ page }) => {
+  const sizes = await page.evaluate(async () => {
+    const blob = (w, h) => {
+      const c = new OffscreenCanvas(w, h);
+      c.getContext("2d");
+      return c.convertToBlob({ type: "image/png" });
+    };
+    const big = await model.openBitmap(await blob(model.MAX_SIDE * 2, 100));
+    const small = await model.openBitmap(await blob(640, 480));
+    return [big.width, big.height, small.width, small.height];
+  });
+  expect(sizes).toEqual([4096, 50, 640, 480]);
+});

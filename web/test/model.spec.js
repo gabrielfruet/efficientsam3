@@ -67,15 +67,24 @@ function stubFetch() {
   return { calls, restore: () => { globalThis.fetch = real; } };
 }
 
-/** Stand-in for onnxruntime-web: `fails(backend, n)` says whether the n-th session on a backend fails. */
-function fakeOrt(fails) {
+/**
+ * Stand-in for onnxruntime-web. `fails(backend, n)` says whether building the n-th session on a backend
+ * fails; `runFails(backend)` whether running one does.
+ */
+function fakeOrt(fails, runFails = () => false) {
   const made = [], released = [];
-  const ort = { InferenceSession: { create: async (bytes, { executionProviders: [backend] }) => {
-    const n = made.filter((m) => m === backend).length;
-    made.push(backend);
-    if (fails(backend, n)) throw new Error(`${backend} op not supported`);
-    return { release: async () => released.push(`${backend} ${n}`) };
-  } } };
+  const ort = {
+    Tensor: class {},
+    InferenceSession: { create: async (bytes, { executionProviders: [backend] }) => {
+      const n = made.filter((m) => m === backend).length;
+      made.push(backend);
+      if (fails(backend, n)) throw new Error(`${backend} op not supported`);
+      return {
+        run: async () => { if (runFails(backend)) throw new Error(`${backend} buffer too large`); return {}; },
+        release: async () => released.push(`${backend} ${n}`),
+      };
+    } },
+  };
   return { ort, made, released };
 }
 
@@ -114,6 +123,17 @@ test("loadModel passes a wasm failure through", async () => {
   const net = stubFetch(), { ort } = fakeOrt(() => true);
   try {
     await expect(loadModel("wasm", ort)).rejects.toThrow("wasm op not supported");
+  } finally {
+    net.restore();
+  }
+});
+
+test("loadModel falls back to wasm when the first webgpu run fails", async () => {
+  // WebGPU allocates buffers on the first run, so device limits can pass session creation.
+  const net = stubFetch(), { ort, released } = fakeOrt(() => false, (backend) => backend === "webgpu");
+  try {
+    expect((await loadModel("webgpu", ort)).backend).toBe("wasm");
+    expect(released.sort()).toEqual(["webgpu 0", "webgpu 1"]);
   } finally {
     net.restore();
   }

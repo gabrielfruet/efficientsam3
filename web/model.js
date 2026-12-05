@@ -4,6 +4,7 @@
 
 export const SIZE = 1008;   // model input; the positional encoding is baked in for it
 export const LOW_RES = 288; // decoder mask logits are SIZE / 3.5
+export const MAX_SIDE = 4096; // longest side we work at; see openBitmap
 
 export const ORT_URL = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs";
 // Relative to this file, so the app page, the worker and the test harness all find the same files.
@@ -29,11 +30,25 @@ export async function loadModel(backend, ort = null) {
   const cache = await openCache();
   const [lib, ...bytes] = await Promise.all([ort ?? import(ORT_URL), ...FILES.map((f) => fetchCached(MODEL_BASE + f, cache))]);
   try {
-    return await createSessions(lib, backend, bytes);
+    const sessions = await createSessions(lib, backend, bytes);
+    if (backend === "webgpu") await warmUp(sessions);
+    return sessions;
   } catch (e) {
     if (backend !== "webgpu") throw e;
     console.warn("WebGPU sessions failed, falling back to WASM:", e);
     return createSessions(lib, "wasm", bytes);
+  }
+}
+
+// WebGPU compiles shaders and allocates buffers on the first run, so device limits can pass session
+// creation and only fail here. Running once at load lets that fall back to WASM too.
+async function warmUp(sessions) {
+  try {
+    const features = await encodeImage(sessions, new Float32Array(3 * SIZE * SIZE));
+    await decodeClick(sessions, features, { points: [{ x: 0, y: 0, label: 1 }], box: null }, SIZE, SIZE, null);
+  } catch (e) {
+    await Promise.all([sessions.encoder.release(), sessions.decoder.release()]);
+    throw e;
   }
 }
 
@@ -67,6 +82,21 @@ async function openCache() {
   } catch {
     return null;
   }
+}
+
+/**
+ * Decode an image file, shrunk so its longest side is at most MAX_SIDE. A 48 MP phone photo would need
+ * ~200 MB per mask overlay, and iOS Safari can't draw canvases over ~16.7 MP. The page and the worker
+ * both open the file this way, so their sizes agree.
+ */
+export async function openBitmap(blob) {
+  const full = await createImageBitmap(blob);
+  const scale = MAX_SIDE / Math.max(full.width, full.height);
+  if (scale >= 1) return full;
+  const resizeWidth = Math.round(full.width * scale), resizeHeight = Math.round(full.height * scale);
+  const small = await createImageBitmap(full, { resizeWidth, resizeHeight, resizeQuality: "high" });
+  full.close();
+  return small;
 }
 
 /** Stretch to 1008x1008 (no aspect ratio kept, like Sam3Processor), CHW, (x/255 - 0.5) / 0.5. */
