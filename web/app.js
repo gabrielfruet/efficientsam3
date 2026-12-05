@@ -31,6 +31,7 @@ worker.onmessage = ({ data: msg }) => {
     showCandidate(bestCandidate(msg.ious));
   } else if (msg.type === "error") {
     times.error = msg.message;
+    if (msg.seq === undefined) showImage(null); // the encode failed: no clicks can work, so offer the drop zone again
   }
   if (msg.type === "decoded" || msg.type === "stale" || msg.type === "error") document.body.dataset.decoding = "false";
   render();
@@ -122,7 +123,8 @@ function showCandidate(k) {
   state.shown = k;
   state.mask = upsampleMask(candidate(lowRes, k), width, height);
   state.overlay = toCanvas(paint(state.mask, BLUE)); // built once here, not on every redraw
-  const count = state.mask.reduce((sum, on) => sum + on, 0);
+  let count = 0;
+  for (const on of state.mask) count += on;
   $("#mask-info").textContent = `Mask ${k + 1}/3 · predicted IoU ${ious[k].toFixed(2)} · ${count.toLocaleString("en-US")} px`;
   $("#next").disabled = $("#download").disabled = false;
   draw();
@@ -173,7 +175,9 @@ view.addEventListener("contextmenu", (e) => e.preventDefault());
 view.addEventListener("pointerdown", (e) => {
   if (document.body.dataset.state !== "ready") return; // features not ready for this image yet
   view.setPointerCapture(e.pointerId);
-  state.drag = { start: toImage(e), client: [e.clientX, e.clientY], negative: e.button === 2 || e.shiftKey, box: null };
+  // Right-click removes; so do shift-click and ctrl-click, which is how a Mac without a right button right-clicks.
+  const negative = e.button === 2 || e.shiftKey || e.ctrlKey;
+  state.drag = { start: toImage(e), client: [e.clientX, e.clientY], negative, box: null };
 });
 view.addEventListener("pointermove", (e) => {
   const d = state.drag;

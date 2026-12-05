@@ -208,3 +208,12 @@ test("a cancelled drag adds no prompt", async ({ page }) => {
   await page.mouse.up();
   expect(await lastDecode(page)).toBeUndefined();
 });
+
+test("ctrl-click adds a negative point, like right-click on a Mac", async ({ page }) => {
+  await openSample(page);
+  await clickImage(page, 841, 96);
+  await page.keyboard.down("Control");
+  await clickImage(page, 1200, 150);
+  await page.keyboard.up("Control");
+  expect((await lastDecode(page)).prompt.points.map((p) => p.label)).toEqual([1, 0]);
+});
