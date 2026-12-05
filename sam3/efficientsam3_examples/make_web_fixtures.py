@@ -10,15 +10,13 @@ already checks against PyTorch. Files are float32 little-endian, row-major.
 import argparse
 import json
 import os
-import sys
 
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from export_onnx_click import decoder_feed, to_decoder_inputs  # also puts the sam3 package on sys.path
 
 SAMPLES = "web/samples"
-SIZE = 1008
 
 
 def P(x, y, label=1):
@@ -51,26 +49,12 @@ def load_image(name):
     return Image.open(os.path.join(SAMPLES, name)).convert("RGB")
 
 
-def to_decoder_inputs(points, box, w, h):
-    """Box corners first (labels 2, 3), then points; coords scaled to the 1008x1008 input."""
-    xy, labels = [], []
-    if box is not None:
-        x0, y0, x1, y1 = box
-        xy += [[min(x0, x1), min(y0, y1)], [max(x0, x1), max(y0, y1)]]
-        labels += [2, 3]
-    xy += [[p["x"], p["y"]] for p in points]
-    labels += [p["label"] for p in points]
-    coords = np.array(xy, np.float32) * np.array([SIZE / w, SIZE / h], np.float32)
-    return coords[None], np.array(labels, np.float32)[None]
-
-
 def main(onnx_dir, out):
     import onnxruntime as ort
     import torch
     from torchvision.transforms import v2
 
     from sam3.model.sam3_image_processor import Sam3Processor
-    from test_onnx_click_parity import decoder_feed
 
     os.makedirs(out, exist_ok=True)
     transform = Sam3Processor(None, device="cpu").transform
