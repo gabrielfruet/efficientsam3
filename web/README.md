@@ -43,7 +43,7 @@ Chrome on an Apple M5, served from localhost, median of 5 runs:
 
 The first click after the page loads takes longer (around 0.4 s on WebGPU) because the GPU shaders compile then. Both backends download the same files, 118 MB for the encoder and 17 MB for the decoder, once per browser, since they're kept in the Cache API afterwards.
 
-An fp16 encoder would halve the download, but on WebGPU it changed one of our 15 test masks too much (IoU 0.95 against the fp32 one), so the demo ships fp32 everywhere. `--fp16-encoder` still exports it if you want to try.
+An fp16 encoder would halve the download, but on WebGPU it changed one of our 15 test masks too much (IoU 0.95 against the fp32 one), so the demo ships fp32 everywhere.
 
 ## How it works
 
