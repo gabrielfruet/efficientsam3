@@ -4,25 +4,26 @@ import { bestCandidate, candidate, upsampleMask } from "./model.js";
 const SAMPLES = ["bicycles_0.jpg", "birds_wire_0.jpg", "cat_sofa_5.jpg", "construction_0.jpg", "dog_beach_2.jpg",
   "fruit_0.jpg", "kitchen_2.jpg", "market_0.jpg", "parking_2.jpg", "plants_5.jpg"];
 const DRAG_PX = 5; // pointer travel (CSS px) that turns a click into a box
+const BLUE = 0x80eb6325, WHITE = 0xffffffff; // RGBA bytes read as one little-endian uint32: 0xAABBGGRR
 const $ = (sel) => document.querySelector(sel);
 const view = $("#view"), ctx = view.getContext("2d");
 
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
-const state = { imageId: 0, bitmap: null, width: 0, height: 0, points: [], box: null, maskInput: null,
-  candidates: null, shown: 0, mask: null, drag: null, request: 0 };
-const times = { backend: "", load: 0, encode: 0, decode: 0, error: "" };
+const state = { modelReady: false, imageId: 0, encodedId: 0, bitmap: null, points: [], box: null,
+  candidates: null, shown: 0, mask: null, overlay: null, drag: null, request: 0 };
+const times = { backend: "", load: 0, encode: 0, decode: 0, error: "", loadError: "" };
 
 worker.onmessage = ({ data: msg }) => {
   if (msg.type === "error" && msg.id === undefined) {
-    times.error = msg.message; // model load failed: nothing will work, say so
+    times.loadError = msg.message; // the model didn't load: nothing will work, so it stays on screen
   } else if (msg.type === "ready") {
+    state.modelReady = true;
     Object.assign(times, { backend: msg.backend, load: msg.ms });
-    setState(state.bitmap ? "encoding" : "idle");
   } else if (msg.id !== state.imageId || (msg.seq !== undefined && msg.seq !== state.request)) {
     return; // reply for an image the user left, or for prompts since changed or cleared
   } else if (msg.type === "encoded") {
     times.encode = msg.ms;
-    setState("ready");
+    state.encodedId = msg.id;
   } else if (msg.type === "decoded") {
     times.decode = msg.ms;
     window.__lastReply = msg; // test hook: what the worker answered
@@ -32,19 +33,23 @@ worker.onmessage = ({ data: msg }) => {
     times.error = msg.message;
   }
   if (msg.type === "decoded" || msg.type === "stale" || msg.type === "error") document.body.dataset.decoding = "false";
-  renderStatus();
+  render();
 };
 worker.postMessage({ type: "load", forced: new URLSearchParams(location.search).get("backend") });
 
-function setState(s) {
-  document.body.dataset.state = s;
-  renderStatus();
+/** What the page can do right now: loading, idle (no image), encoding, or ready for clicks. */
+function phase() {
+  if (!state.modelReady) return "loading";
+  if (!state.bitmap) return "idle";
+  return state.encodedId === state.imageId ? "ready" : "encoding";
 }
 
-function renderStatus() {
-  const s = document.body.dataset.state;
-  if (times.error) return ($("#status").textContent = `Error: ${times.error}`);
-  if (s === "loading") return;
+/** Mirror the phase on <body data-state> (for CSS and tests) and update the status line. */
+function render() {
+  const s = (document.body.dataset.state = phase());
+  const error = times.loadError || times.error;
+  if (error) return ($("#status").textContent = `Error: ${error}`);
+  if (s === "loading") return ($("#status").textContent = "Loading model…");
   const parts = [times.backend, `model ${(times.load / 1000).toFixed(1)} s`];
   if (times.encode) parts.push(`encode ${times.encode} ms`);
   if (times.decode) parts.push(`decode ${times.decode} ms`);
@@ -58,32 +63,38 @@ async function openImage(source) {
   const id = ++state.imageId;
   document.body.dataset.imageId = id;
   times.error = "";
-  if (document.body.dataset.state !== "loading") setState("encoding");
-  let bitmap;
+  render();
+  let blob, bitmap;
   try {
-    bitmap = await createImageBitmap(await source);
+    blob = await source;
+    bitmap = await createImageBitmap(blob);
   } catch (e) {
     if (id !== state.imageId) return;
     times.error = `can't open this image (${e.message})`;
-    $("#stage").classList.add("empty");
-    return setState("idle");
+    return showImage(null);
   }
   if (id !== state.imageId) return bitmap.close();
-  Object.assign(state, { bitmap, width: bitmap.width, height: bitmap.height });
-  view.width = bitmap.width;
-  view.height = bitmap.height;
-  $("#stage").classList.remove("empty");
-  $("#stage").scrollIntoView({ block: "nearest" }); // on narrow screens the samples sit below it
+  showImage(bitmap);
+  worker.postMessage({ type: "encode", id, blob }); // the worker decodes its own copy
+}
+
+/** Put a new image on screen, or the drop zone back with null, and forget the old prompts. */
+function showImage(bitmap) {
+  state.bitmap?.close();
+  state.bitmap = bitmap;
+  $("#stage").classList.toggle("empty", !bitmap);
+  if (bitmap) {
+    view.width = bitmap.width;
+    view.height = bitmap.height;
+    $("#stage").scrollIntoView({ block: "nearest" }); // on narrow screens the samples sit below it
+  }
   clearPrompts();
-  // The worker gets its own copy: the page keeps `bitmap` for drawing.
-  const copy = await createImageBitmap(bitmap);
-  if (id !== state.imageId) return copy.close();
-  worker.postMessage({ type: "encode", id, bitmap: copy }, [copy]);
+  render();
 }
 
 function clearPrompts() {
   state.request += 1; // any decode still in flight is now outdated
-  Object.assign(state, { points: [], box: null, maskInput: null, candidates: null, mask: null });
+  Object.assign(state, { points: [], box: null, candidates: null, mask: null, overlay: null, drag: null });
   document.body.dataset.decoding = "false";
   $("#mask-info").textContent = "";
   for (const id of ["#next", "#clear", "#download"]) $(id).disabled = true;
@@ -91,10 +102,15 @@ function clearPrompts() {
 }
 
 function decode() {
-  const prompt = { points: state.points, box: state.box };
+  const { bitmap, candidates } = state;
   times.error = "";
   state.request += 1;
-  const msg = { type: "decode", id: state.imageId, seq: state.request, prompt, width: state.width, height: state.height, maskInput: state.maskInput };
+  const msg = {
+    type: "decode", id: state.imageId, seq: state.request, prompt: { points: state.points, box: state.box },
+    width: bitmap.width, height: bitmap.height,
+    // Refine the mask on screen. slice() so only that candidate is sent, not all three.
+    maskInput: candidates && candidate(candidates.lowRes, state.shown).slice(),
+  };
   window.__lastDecode = msg; // test hook: what the page asked the worker for
   document.body.dataset.decoding = "true";
   worker.postMessage(msg);
@@ -102,33 +118,34 @@ function decode() {
 }
 
 function showCandidate(k) {
+  const { lowRes, ious } = state.candidates, { width, height } = state.bitmap;
   state.shown = k;
-  const { lowRes, ious } = state.candidates;
-  state.maskInput = candidate(lowRes, k); // the next prompt refines the mask the user is looking at
-  const bits = upsampleMask(candidate(lowRes, k), state.width, state.height);
-  const img = new ImageData(state.width, state.height);
-  let count = 0;
-  for (let i = 0; i < bits.length; i++) if (bits[i]) { img.data.set([255, 255, 255, 255], i * 4); count++; }
-  state.mask = new OffscreenCanvas(state.width, state.height);
-  state.mask.getContext("2d").putImageData(img, 0, 0);
+  state.mask = upsampleMask(candidate(lowRes, k), width, height);
+  state.overlay = toCanvas(paint(state.mask, BLUE)); // built once here, not on every redraw
+  const count = state.mask.reduce((sum, on) => sum + on, 0);
   $("#mask-info").textContent = `Mask ${k + 1}/3 · predicted IoU ${ious[k].toFixed(2)} · ${count.toLocaleString("en-US")} px`;
   $("#next").disabled = $("#download").disabled = false;
   draw();
 }
 
+/** Pixels of `color` wherever the mask is on, transparent elsewhere. */
+function paint(mask, color) {
+  const img = new ImageData(state.bitmap.width, state.bitmap.height), px = new Uint32Array(img.data.buffer);
+  for (let i = 0; i < mask.length; i++) if (mask[i]) px[i] = color;
+  return img;
+}
+
+function toCanvas(img) {
+  const c = new OffscreenCanvas(img.width, img.height);
+  c.getContext("2d").putImageData(img, 0, 0);
+  return c;
+}
+
 function draw() {
   if (!state.bitmap) return;
   ctx.drawImage(state.bitmap, 0, 0);
-  if (state.mask) {
-    // Tint the white mask blue, then lay it over the photo.
-    const tint = new OffscreenCanvas(state.width, state.height), t = tint.getContext("2d");
-    t.drawImage(state.mask, 0, 0);
-    t.globalCompositeOperation = "source-in";
-    t.fillStyle = "rgba(37, 99, 235, 0.5)";
-    t.fillRect(0, 0, state.width, state.height);
-    ctx.drawImage(tint, 0, 0);
-  }
-  const r = Math.max(4, state.width / 200);
+  if (state.overlay) ctx.drawImage(state.overlay, 0, 0);
+  const r = Math.max(4, state.bitmap.width / 200);
   const box = state.drag?.box ?? state.box;
   if (box) {
     ctx.lineWidth = r / 2;
@@ -165,6 +182,10 @@ view.addEventListener("pointermove", (e) => {
   d.box = { x0: Math.min(d.start.x, p.x), y0: Math.min(d.start.y, p.y), x1: Math.max(d.start.x, p.x), y1: Math.max(d.start.y, p.y) };
   draw();
 });
+view.addEventListener("pointercancel", () => {
+  state.drag = null; // the browser took the pointer (a system gesture): drop the half-drawn box
+  draw();
+});
 view.addEventListener("pointerup", () => {
   const d = state.drag;
   if (!d) return;
@@ -178,12 +199,13 @@ view.addEventListener("pointerup", () => {
 $("#next").onclick = () => showCandidate((state.shown + 1) % 3);
 $("#clear").onclick = clearPrompts;
 $("#download").onclick = async () => {
-  const blob = await state.mask.convertToBlob({ type: "image/png" });
+  const blob = await toCanvas(paint(state.mask, WHITE)).convertToBlob({ type: "image/png" });
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "mask.png" });
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000); // revoking right away can cancel it in Safari and Firefox
 };
 
+for (const b of document.querySelectorAll(".upload")) b.onclick = () => $("#file").click();
 $("#file").onchange = (e) => e.target.files[0] && openImage(e.target.files[0]);
 const stage = $("#stage");
 stage.ondragover = (e) => { e.preventDefault(); stage.classList.add("over"); };

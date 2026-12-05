@@ -6,6 +6,7 @@
   import * as model from "../model.js";
   window.model = model;
   window.loadBin = async (url) => new Float32Array(await (await fetch(url)).arrayBuffer());
+  window.imageUrl = (name) => (name.endsWith(".png") ? `fixtures/${name}` : `../samples/${name}`);
   window.loadBitmap = async (url) => createImageBitmap(await (await fetch(url)).blob());
   window.iou = (a, b) => {
     let inter = 0, union = 0;

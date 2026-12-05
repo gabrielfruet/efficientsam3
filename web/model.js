@@ -10,45 +10,62 @@ export const ORT_URL = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist
 export const MODEL_BASE = new URL("./models/", import.meta.url).href;
 const CACHE_NAME = "esam3-v1"; // bump when the model files change
 
+const FILES = ["image_encoder.onnx", "click_decoder.onnx"];
+
 /**
- * WebGPU when the browser has an adapter, else WASM. Both use the fp32 files: an fp16 encoder
+ * "webgpu" when the browser has an adapter, else "wasm". Both run the fp32 files: an fp16 encoder
  * would halve the download, but it missed the parity bar (mask IoU 0.95 on one test case).
  */
 export async function pickBackend({ gpu = globalThis.navigator?.gpu, forced = null } = {}) {
   const adapter = forced === "wasm" || !gpu ? null : await gpu.requestAdapter().catch(() => null);
-  return { backend: adapter ? "webgpu" : "wasm", encoderFile: "image_encoder.onnx", decoderFile: "click_decoder.onnx" };
+  return adapter ? "webgpu" : "wasm";
 }
 
-/** Fetch through the Cache API, so the ~130 MB download happens once per browser. */
-export async function fetchCached(url) {
-  const cache = await caches.open(CACHE_NAME);
-  let res = await cache.match(url);
-  if (!res) {
-    res = await fetch(url);
-    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-    await cache.put(url, res.clone());
-  }
-  return res.arrayBuffer();
-}
-
-export async function loadSessions({ backend, encoderFile, decoderFile }) {
-  const ort = await import(ORT_URL);
-  const create = async (file) =>
-    ort.InferenceSession.create(new Uint8Array(await fetchCached(MODEL_BASE + file)), { executionProviders: [backend] });
-  // One at a time: the WebGPU EP refuses to create two sessions concurrently.
-  const encoder = await create(encoderFile);
-  const decoder = await create(decoderFile);
-  return { ort, encoder, decoder, backend };
-}
-
-/** Load on the chosen backend; if WebGPU can't build the sessions (a missing op, device limits), use WASM. */
-export async function loadWithFallback(choice, load = loadSessions) {
+/**
+ * Download both graphs (in parallel with onnxruntime itself) and build their sessions on `backend`.
+ * If WebGPU can't build them (a missing op, device limits), build them on WASM from the same bytes.
+ */
+export async function loadModel(backend, ort = null) {
+  const cache = await openCache();
+  const [lib, ...bytes] = await Promise.all([ort ?? import(ORT_URL), ...FILES.map((f) => fetchCached(MODEL_BASE + f, cache))]);
   try {
-    return await load(choice);
+    return await createSessions(lib, backend, bytes);
   } catch (e) {
-    if (choice.backend !== "webgpu") throw e;
+    if (backend !== "webgpu") throw e;
     console.warn("WebGPU sessions failed, falling back to WASM:", e);
-    return load({ ...choice, backend: "wasm" });
+    return createSessions(lib, "wasm", bytes);
+  }
+}
+
+// One at a time: the WebGPU EP refuses to create two sessions concurrently.
+async function createSessions(ort, backend, [encoderBytes, decoderBytes]) {
+  const options = { executionProviders: [backend] };
+  const encoder = await ort.InferenceSession.create(encoderBytes, options);
+  try {
+    return { ort, backend, encoder, decoder: await ort.InferenceSession.create(decoderBytes, options) };
+  } catch (e) {
+    await encoder.release(); // free its GPU memory before the WASM attempt
+    throw e;
+  }
+}
+
+/** Bytes of `url`, through the Cache API when there is one, so the ~130 MB download happens once per browser. */
+export async function fetchCached(url, cache = null) {
+  const hit = await cache?.match(url);
+  if (hit) return new Uint8Array(await hit.arrayBuffer());
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  await cache?.put(url, res.clone()).catch(() => {}); // storage full: just download again next time
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** This version's cache, after dropping older ones. Null where there's no Cache API (private windows, plain http). */
+async function openCache() {
+  try {
+    for (const key of await caches.keys()) if (key.startsWith("esam3-") && key !== CACHE_NAME) await caches.delete(key);
+    return await caches.open(CACHE_NAME);
+  } catch {
+    return null;
   }
 }
 

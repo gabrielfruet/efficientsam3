@@ -17,9 +17,8 @@
     section { border: 1px solid var(--line); border-radius: 12px; padding: .5rem 1rem .75rem; margin-top: .5rem; }
     section > p { margin: 0 0 .5rem; }
     .row { display: flex; flex-wrap: wrap; gap: .5rem; }
-    button, label.button { font: inherit; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: #111; cursor: pointer; box-shadow: 0 1px 2px #0001; }
+    button { font: inherit; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: #111; cursor: pointer; box-shadow: 0 1px 2px #0001; }
     button:disabled { color: var(--muted); cursor: default; }
-    button.active { background: var(--blue); border-color: var(--blue); color: #fff; }
     .legend { display: grid; grid-template-columns: auto 1fr; gap: .4rem .75rem; align-items: center; font-size: .9rem; color: var(--text-2); }
     kbd { justify-self: start; font: .8rem ui-monospace, monospace; color: #111; padding: .1rem .4rem; border: 1px solid #d1d5db; border-bottom-width: 2px; border-radius: 6px; background: #f9fafb; }
     #mask-info { color: var(--muted); font-size: .85rem; margin: .5rem 0 0; }
@@ -32,7 +31,7 @@
     #stage.empty { min-height: 300px; border-color: var(--muted); }
     #stage.over { border-color: var(--blue); }
     #hint { text-align: center; color: var(--muted); font-size: .9rem; }
-    #hint label.button { display: inline-block; margin-top: .25rem; color: #111; font-size: 1rem; }
+    #hint button { margin-top: .25rem; }
     #stage:not(.empty) #hint, #stage.empty #view { display: none; }
     #view { width: auto; height: auto; max-width: 100%; max-height: 80vh; cursor: crosshair; touch-action: none; border-radius: 8px; }
     body[data-state="encoding"] #view { cursor: progress; }
@@ -67,7 +66,7 @@
       <section>
         <p>Image</p>
         <div class="row">
-          <label class="button">Upload a file<input id="file" type="file" accept="image/*" hidden></label>
+          <button class="upload">Upload a file</button>
           <button id="clear" disabled>Clear All</button>
         </div>
       </section>
@@ -78,8 +77,9 @@
     </aside>
     <div class="work">
       <div id="stage" class="empty">
-        <div id="hint">Drag and drop your image here<br>or<br><label class="button" for="file">Upload a file</label></div>
+        <div id="hint">Drag and drop your image here<br>or<br><button class="upload">Upload a file</button></div>
         <canvas id="view"></canvas>
+        <input id="file" type="file" accept="image/*" hidden>
       </div>
       <footer>
         Runs EfficientSAM3 TV-M with SAM3's click head, fully in your browser: no server, no upload.

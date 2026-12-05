@@ -14,6 +14,14 @@ async function clientPoint(page, x, y) {
   }, [x, y]);
 }
 
+async function clickImage(page, x, y, options) {
+  const p = await clientPoint(page, x, y);
+  await page.mouse.click(p.x, p.y, options);
+}
+
+/** 0-based index of the candidate on screen, from "Mask 2/3 ...". */
+const shownIndex = async (page) => Number((await page.textContent("#mask-info")).match(/Mask (\d)\/3/)[1]) - 1;
+
 async function maskPixels(page) {
   await page.waitForFunction(() => document.body.dataset.decoding === "false");
   const text = await page.textContent("#mask-info");
@@ -28,8 +36,7 @@ test.beforeEach(async ({ page }) => {
 
 test("sample click shows a mask", async ({ page }) => {
   await openSample(page);
-  const p = await clientPoint(page, 841, 96);
-  await page.mouse.click(p.x, p.y);
+  await clickImage(page, 841, 96);
   expect(await maskPixels(page)).toBeGreaterThan(1000);
   await expect(page.locator("#status")).toContainText("wasm");
 });
@@ -51,9 +58,8 @@ test("click maps display coords to image coords", async ({ page }) => {
 
 test("right click adds a negative point", async ({ page }) => {
   await openSample(page);
-  const a = await clientPoint(page, 841, 96), b = await clientPoint(page, 1200, 150);
-  await page.mouse.click(a.x, a.y);
-  await page.mouse.click(b.x, b.y, { button: "right" });
+  await clickImage(page, 841, 96);
+  await clickImage(page, 1200, 150, { button: "right" });
   const { points } = (await lastDecode(page)).prompt;
   expect(points.map((p) => p.label)).toEqual([1, 0]);
 });
@@ -74,21 +80,19 @@ test("drag draws a box prompt", async ({ page }) => {
 
 test("next mask cycles three candidates", async ({ page }) => {
   await openSample(page);
-  const p = await clientPoint(page, 841, 96);
-  await page.mouse.click(p.x, p.y);
+  await clickImage(page, 841, 96);
   await maskPixels(page);
   const seen = [];
   for (let i = 0; i < 3; i++) {
     await page.click("#next");
-    seen.push((await page.textContent("#mask-info")).match(/Mask (\d)\/3/)[1]);
+    seen.push(await shownIndex(page));
   }
   expect(new Set(seen).size).toBe(3);
 });
 
 test("clear removes prompts and mask", async ({ page }) => {
   await openSample(page);
-  const p = await clientPoint(page, 841, 96);
-  await page.mouse.click(p.x, p.y);
+  await clickImage(page, 841, 96);
   await maskPixels(page);
   await page.click("#clear");
   expect(await maskPixels(page)).toBe(0);
@@ -97,8 +101,7 @@ test("clear removes prompts and mask", async ({ page }) => {
 
 test("download gives a PNG of natural size", async ({ page }) => {
   await openSample(page);
-  const p = await clientPoint(page, 841, 96);
-  await page.mouse.click(p.x, p.y);
+  await clickImage(page, 841, 96);
   await maskPixels(page);
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
   const chunks = [];
@@ -112,8 +115,7 @@ test("click after image switch uses the new image", async ({ page }) => {
   await page.click('[data-sample="bicycles_0.jpg"]');
   await openSample(page, "market_0.jpg"); // 1024x768, picked before bicycles finished encoding
   expect(await page.evaluate(() => document.querySelector("#view").width)).toBe(1024);
-  const p = await clientPoint(page, 512, 384);
-  await page.mouse.click(p.x, p.y);
+  await clickImage(page, 512, 384);
   expect(await maskPixels(page)).toBeGreaterThan(0);
   const sent = await lastDecode(page);
   expect(sent.width).toBe(1024);
@@ -122,8 +124,7 @@ test("click after image switch uses the new image", async ({ page }) => {
 
 test("clear during a decode drops the late mask", async ({ page }) => {
   await openSample(page);
-  const p = await clientPoint(page, 841, 96);
-  await page.mouse.click(p.x, p.y);
+  await clickImage(page, 841, 96);
   await page.evaluate(() => document.querySelector("#clear").click()); // before the reply lands
   await page.waitForTimeout(1500);
   expect(await page.textContent("#mask-info")).toBe("");
@@ -148,8 +149,7 @@ test("picking images quickly shows the last one picked", async ({ page }) => {
   await page.waitForTimeout(2000);
   await page.waitForFunction(() => document.body.dataset.state === "ready");
   expect(await page.evaluate(() => document.querySelector("#view").width)).toBe(1024);
-  const p = await clientPoint(page, 512, 384);
-  await page.mouse.click(p.x, p.y);
+  await clickImage(page, 512, 384);
   expect(await maskPixels(page)).toBeGreaterThan(0);
 });
 
@@ -157,30 +157,54 @@ test("clicks while a new image encodes are ignored", async ({ page }) => {
   await openSample(page);
   await page.click('[data-sample="market_0.jpg"]');
   expect(await page.evaluate(() => document.body.dataset.state)).not.toBe("ready");
-  const p = await clientPoint(page, 100, 100);
-  await page.mouse.click(p.x, p.y);
+  await clickImage(page, 100, 100);
   expect(await page.evaluate(() => window.__lastDecode)).toBeUndefined();
 });
 
 test("refining starts from the mask on screen", async ({ page }) => {
   await openSample(page);
-  const a = await clientPoint(page, 841, 96), b = await clientPoint(page, 1000, 150);
-  await page.mouse.click(a.x, a.y);
+  await clickImage(page, 841, 96);
   await maskPixels(page);
   await page.click("#next");
-  const shown = Number((await page.textContent("#mask-info")).match(/Mask (\d)\/3/)[1]) - 1;
+  const shown = await shownIndex(page);
   const expected = await page.evaluate((k) => Array.from(window.__lastReply.lowRes.subarray(k * 288 * 288, k * 288 * 288 + 50)), shown);
-  await page.mouse.click(b.x, b.y);
+  await clickImage(page, 1000, 150);
   const sent = await page.evaluate(() => Array.from(window.__lastDecode.maskInput.subarray(0, 50)));
   expect(sent).toEqual(expected);
 });
 
 test("file picker stays available after an image opens", async ({ page }) => {
   await openSample(page);
-  await expect(page.locator("label:has(#file)")).toBeVisible();
+  await expect(page.locator("aside .upload")).toBeVisible();
 });
 
 test("an unreadable file shows an error", async ({ page }) => {
   await page.setInputFiles("#file", { name: "photo.heic", mimeType: "image/heic", buffer: Buffer.from("not an image") });
   await expect(page.locator("#status")).toContainText("Error", { timeout: 30_000 });
+});
+
+test("an unreadable file after a mask turns the mask buttons off", async ({ page }) => {
+  await openSample(page);
+  await clickImage(page, 841, 96);
+  await maskPixels(page);
+  await page.setInputFiles("#file", { name: "photo.heic", mimeType: "image/heic", buffer: Buffer.from("not an image") });
+  await expect(page.locator("#status")).toContainText("Error", { timeout: 30_000 });
+  for (const id of ["#next", "#download", "#clear"]) await expect(page.locator(id)).toBeDisabled();
+});
+
+test("the upload button opens the picker from the keyboard", async ({ page }) => {
+  await page.focus("aside .upload");
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Enter")]);
+  expect(chooser).toBeTruthy();
+});
+
+test("a cancelled drag adds no prompt", async ({ page }) => {
+  await openSample(page);
+  const from = await clientPoint(page, 1066, 195), to = await clientPoint(page, 747, 14);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 5 });
+  await page.dispatchEvent("#view", "pointercancel");
+  await page.mouse.up();
+  expect(await lastDecode(page)).toBeUndefined();
 });
