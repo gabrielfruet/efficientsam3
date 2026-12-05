@@ -217,3 +217,26 @@ test("ctrl-click adds a negative point, like right-click on a Mac", async ({ pag
   await page.keyboard.up("Control");
   expect((await lastDecode(page)).prompt.points.map((p) => p.label)).toEqual([1, 0]);
 });
+
+test("a worker that fails to start is shown, not stuck loading", async ({ page }) => {
+  await page.route("**/worker.js", (route) => route.fulfill({ status: 404 }));
+  await page.goto("/?backend=wasm");
+  await expect(page.locator("#status")).toContainText("Error", { timeout: 30_000 });
+});
+
+test("a box dragged past the edge stays inside the image", async ({ page }) => {
+  await openSample(page);
+  const from = await clientPoint(page, 1000, 700), past = await clientPoint(page, 1400, 950);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(past.x, past.y, { steps: 5 });
+  await page.mouse.up();
+  const { box } = (await lastDecode(page)).prompt;
+  expect([box.x1, box.y1]).toEqual([1280, 857]);
+});
+
+test("uploading a file clears the sample highlight", async ({ page }) => {
+  await openSample(page);
+  await page.setInputFiles("#file", "samples/market_0.jpg");
+  await expect(page.locator("#samples button.active")).toHaveCount(0);
+});
