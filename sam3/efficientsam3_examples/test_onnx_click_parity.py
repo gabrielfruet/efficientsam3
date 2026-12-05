@@ -4,29 +4,26 @@
     python -m pytest sam3/efficientsam3_examples/test_onnx_click_parity.py -v
 """
 
+import json
 import os
 
 import numpy as np
 import onnxruntime as ort
+import pytest
+import torch
+import torch.nn.functional as F
+from torchvision.transforms import v2
+
+from export_onnx_click import SAM3_CHECKPOINT, build_click_model, decoder_feed, default_checkpoint, to_decoder_inputs
+from make_web_fixtures import PROMPTS, load_image
+from sam3.model.sam3_image_processor import Sam3Processor
 
 ONNX_DIR = os.environ.get("ONNX_DIR", "web/models")
-
-
-def decoder_feed(feats, coords, labels, mask=None):
-    return {
-        "image_embed": feats[0],
-        "high_res_feats_0": feats[1],
-        "high_res_feats_1": feats[2],
-        "point_coords": coords.astype(np.float32),
-        "point_labels": labels.astype(np.float32),
-        "mask_input": np.zeros((1, 1, 288, 288), np.float32) if mask is None else mask.astype(np.float32),
-        "has_mask_input": np.array([0.0 if mask is None else 1.0], np.float32),
-    }
+CKPT = os.environ.get("TVM_CKPT", default_checkpoint("tinyvit"))
+SAM3_CKPT = os.environ.get("SAM3_CKPT", SAM3_CHECKPOINT)
 
 
 def test_default_checkpoint_follows_backbone():
-    from export_onnx_click import default_checkpoint
-
     for backbone in ("tinyvit", "efficientvit", "repvit"):
         assert default_checkpoint(backbone).endswith(f"efficientsam3_ft/efficientsam3_{backbone}.pt")
 
@@ -44,26 +41,12 @@ def test_graphs_have_expected_io():
 
 
 # --- PyTorch parity: upstream predict_inst (CPU, hole filling off) vs the two ONNX graphs ---
-import json  # noqa: E402
-
-import pytest  # noqa: E402
-import torch  # noqa: E402
-import torch.nn.functional as F  # noqa: E402
-from torchvision.transforms import v2  # noqa: E402
-
-from make_web_fixtures import PROMPTS, load_image, to_decoder_inputs  # noqa: E402
-
-CKPT = os.environ.get("TVM_CKPT", "../checkpoints/efficientsam3_ft/efficientsam3_tinyvit.pt")
-SAM3_CKPT = os.environ.get("SAM3_CKPT", "../checkpoints/sam3/sam3.pt")
 
 
 @pytest.fixture(scope="module")
 def ref():
     if not (os.path.exists(CKPT) and os.path.exists(SAM3_CKPT)):
         pytest.skip("checkpoints not found")
-    from export_onnx_click import build_click_model
-    from sam3.model.sam3_image_processor import Sam3Processor
-
     model = build_click_model("tinyvit", CKPT, SAM3_CKPT)
     model.inst_interactive_predictor._transforms.max_hole_area = 0  # JS does no hole filling
     proc = Sam3Processor(model, device="cpu")
@@ -94,7 +77,7 @@ def run_both(ref, name, points, box=None, mask=None):
     coords, labels = to_decoder_inputs(points, box, w, h)
     o_low, o_iou = dec.run(None, decoder_feed(feats, coords, labels, None if mask is None else mask[None, None]))
     o_masks = F.interpolate(torch.from_numpy(o_low), (h, w), mode="bilinear", align_corners=False)[0].numpy()
-    return (t_masks > 0, t_iou, t_low), (o_masks > 0, o_iou[0], o_low[0])
+    return (t_masks > 0, t_iou, t_low), (o_masks > 0, o_iou[0])
 
 
 def iou(a, b):
@@ -122,7 +105,7 @@ def test_47_clicks_match_pytorch(ref):
     clicks = json.load(open("web/test/clicks.json"))
     ious, iou_diffs = [], []
     for c in sorted(clicks, key=lambda c: c["image"]):
-        (tm, ti, _), (om, oi, _) = run_both(ref, c["image"], [{"x": c["x"], "y": c["y"], "label": 1}])
+        (tm, ti, _), (om, oi) = run_both(ref, c["image"], [{"x": c["x"], "y": c["y"], "label": 1}])
         assert tm.any(axis=(1, 2)).all(), f"empty reference mask for {c}"
         ious += [iou(tm[k], om[k]) for k in range(3)]
         iou_diffs.append(np.abs(ti - oi).max())
@@ -138,7 +121,7 @@ def test_prompt_kinds_match_pytorch(ref, case):
     if case.get("first"):  # refine: feed the first prompt's best low-res logits back in
         (_, ti, tl), _ = run_both(ref, case["image"], case["first"])
         mask = tl[int(np.argmax(ti))]
-    (tm, _, _), (om, _, _) = run_both(ref, case["image"], case["points"], case.get("box"), mask)
+    (tm, _, _), (om, _) = run_both(ref, case["image"], case["points"], case.get("box"), mask)
     ious = [iou(tm[k], om[k]) for k in range(3)]
     print(f'{case["name"]}: {np.round(ious, 4)}, mask px {tm.sum((1, 2))}')
     assert tm.any(axis=(1, 2)).all(), "empty reference mask makes IoU meaningless"
